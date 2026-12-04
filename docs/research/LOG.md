@@ -13933,3 +13933,16 @@ Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, 
   | 1, 4 | 0.21-0.27 | 0.54-0.60 |
 
   Seeds 1 and 4 look like guessing. Logging truncated vs unparseable per sample, and a max_new_tokens 1536 screen, are the proposed tests.
+
+## 2026-12-04 13:55 EST: r157 queued, the untimed diagnostic pair (INBOX 12-04)
+
+- **What.** `calibration/research_r157/d008_diag` (D 008's RL from D 008's seed-0 pretrained model, stopped at step 42,000,
+  native sampler) and `calibration/research_r157/a007_diag` (A 007's recipe, 467 steps, vllm sampler), seed 0 each, queue
+  `screens_diag157`, one H200 preemptable worker (31645106) with checkpoints on scratch. That makes 6 GPUs (all pending on Priority).
+- **Logged.** log_mismatch, diag_every (D 200, A 10: mismatch by sampler probability and entropy, per-row log-ratio quantiles,
+  entropy and confidence by position, lengths and truncation, zero-advantage groups, per-layer update/weight ratios and the bf16-hidden
+  share, optimizer state norms), layer_grad_every, sample_every with 32 samples and their log-probs, eval_answers, save_every
+  (D 10,000, A 100). The time caps (D 43,200 s, A 60,000 s) are set so the logging slowdown does not cut steps.
+- **Not a score screen.** A has grad_checkpoint on as in A 007 (memory for the weight copy); D has update_capture and
+  update_host_index off (the mismatch and diagnostic paths were tested without them). Each run gets a live deep dive from its
+  first dev eval. If the mismatch tails look like a numerics problem, the next step is an fp32 sampler+trainer practice run.
