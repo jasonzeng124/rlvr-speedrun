@@ -13907,3 +13907,29 @@ Plan:
 - test pass@16 minus pass@1 is only 0.065.
 
 Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, test, late entropy, informative share and grad norm against the record files. Tests to queue: entropy_coef for D, a larger or harder batch, and lr decay.
+
+## 2026-12-04 13:52 deep dives: keep-best vs test; malformed rate as a predictor
+
+**`deepdives/2026-12-04_keepbest_vs_test.md`.** Across 80 record seeds with a test score, kept dev and last dev predict test equally (r 0.993). Within a record (mean removed) the last eval tracks test better than the kept one:
+
+| record | r(kept dev, test) | r(last dev, test) |
+|---|---|---|
+| A 006 | 0.26 | 0.47 |
+| A 007 | 0.23 | 0.80 |
+
+- Kept minus last dev is +0.0068, about what noise alone gives. Test shows no inflation.
+- Only final weights were scored on test, so the files can't say whether keep-best helps on test. The direct test is A 007 seeds with save_every and confirm on several checkpoints; the A diagnostic run will save checkpoints.
+- I checked the correlations and +0.0068 above.
+
+**`deepdives/2026-12-04_malformed_predictor.md`** (225 finished seeds):
+- **Not a reliable early predictor.**
+  - On track D it carries nothing within a run, and the across-run correlation is a run-length artifact.
+  - On A with malformed_reward 0, early malformed (steps 1-50) goes with lower dev (r -0.63), about as strongly as early reward predicts it, and adds little beyond it.
+- **Two routes to the same dev.** The A 007 seeds reach it in two ways (steps 368-467, my check):
+
+  | seeds | malformed | pass rate on finished answers |
+  |---|---|---|
+  | 0, 2, 3 | 0.44-0.50 | 0.82-0.92 |
+  | 1, 4 | 0.21-0.27 | 0.54-0.60 |
+
+  Seeds 1 and 4 look like guessing. Logging truncated vs unparseable per sample, and a max_new_tokens 1536 screen, are the proposed tests.
