@@ -153,7 +153,7 @@ class GRPOConfig:
     # update only the rows with a nonzero advantage: with kl_coef == 0 and no Clip-Cov the others carry no
     # gradient, and the loss keeps the full token count, so the step is the same, only faster
     skip_zero_advantage: bool = False
-    # vLLM backend: also return the sampler's log-prob of each sampled token (after the answer constraint) and log
+    # vLLM or native backend: also return the sampler's log-prob of each sampled token (after the answer constraint) and log
     # how far the training model's log-probs are from it (train_log "mismatch_*", over the updated rows); the
     # sampled tokens are unchanged
     log_mismatch: bool = False
@@ -221,6 +221,13 @@ class GRPOConfig:
     # analysis only: every N steps log the gradient norm (before clipping) of each layer group (embed, L0.., norm,
     # lm_head) to train_log as "layer_grad_norm"; computed eagerly after the update's backward, outside any capture
     layer_grad_every: int = 0
+    # analysis only (untimed diagnostic runs): every N steps add "diag_*" fields to train_log: per layer group the
+    # update/weight norm ratio, the share of weights the step left unchanged and of changed fp32 weights whose bf16
+    # copy did not move, and the optimizer-state norms; entropy, log-prob and confidence by completion position;
+    # with log_mismatch the mismatch by sampler probability and by entropy and the per-row log-ratio quantiles;
+    # completion lengths and truncation; zero-advantage groups split into all-right and all-wrong. Costs a copy of
+    # the weights and a few syncs on those steps
+    diag_every: int = 0
     eval_answers: bool = False  # analysis only: each in-loop eval's answers (puzzle, completion, reward) to eval_answers.jsonl
     seed: int = 0
     device: str = "auto"
@@ -695,7 +702,7 @@ def _sample_batch(model, tokenizer, puzzles, config: GRPOConfig, device: torch.d
         elif parts is not None:
             parts["t_part_s_mask_cpu"], vllm_constrained.APPLY_TIME = vllm_constrained.APPLY_TIME, None
     else:
-        assert not _wants_sampler_logprobs(config), "log_mismatch and tis_cap need rollout_backend='vllm'"
+        assert not _wants_sampler_logprobs(config), "log_mismatch and tis_cap need rollout_backend='vllm' or 'native'"
         assert not config.constrain_answer, "constrain_answer needs rollout_backend='vllm' or 'native'"
         generated, finished_at = _generate_chunked(model, tokenizer, encoded, config, caches)
     _lap(parts, "s_generate", device)
@@ -1342,6 +1349,102 @@ def _layer_grad_norms(model) -> dict[str, torch.Tensor]:
     return {key: torch.stack(norms).square().sum().sqrt() for key, norms in groups.items()}
 
 
+# diag_every buckets: completion position (token index), the sampler's probability of the sampled token, the
+# training model's entropy at the token; each list holds the bucket edges (a bucket is [edge, next edge))
+_DIAG_POS = (16, 64, 128, 256)
+_DIAG_PROB = (0.1, 0.5, 0.9)
+_DIAG_ENT = (0.1, 0.5, 1.5)
+
+
+def _diag_labels(edges: tuple) -> list[str]:
+    bounds = ["0", *(str(e) for e in edges), "inf"]
+    return [f"{a}-{b}" for a, b in zip(bounds, bounds[1:])]
+
+
+def _diag_tokens_(diag: dict, token_lp: torch.Tensor, entropy: torch.Tensor, sel: torch.Tensor, sampler_lp: torch.Tensor | None,
+                  completion_mask: torch.Tensor) -> None:
+    """Adds one micro-batch's tokens (`token_lp[sel]`) to `diag`'s running sums: count, entropy, log-prob and
+    probability of the sampled token by completion position, and with `sampler_lp` the mismatch k3 and far
+    share by sampler probability and by entropy, and each row's summed log(pi_train / pi_sampler)."""
+    with torch.no_grad():
+        lp, ent = token_lp.detach().float(), entropy.detach().float()
+        pos = torch.arange(lp.shape[1], device=lp.device).expand_as(lp)[sel]
+        bucket = torch.bucketize(pos, torch.tensor(_DIAG_POS, device=lp.device), right=True)
+        acc = diag.setdefault("_pos", torch.zeros(4, len(_DIAG_POS) + 1, device=lp.device))
+        sel_lp = lp[sel]
+        for i, values in enumerate((torch.ones_like(sel_lp), ent[sel], sel_lp, sel_lp.exp())):
+            acc[i].index_add_(0, bucket, values)
+        if sampler_lp is None:
+            return
+        sampler = sampler_lp.float()
+        log_ratio = torch.where(completion_mask, lp - sampler, torch.zeros_like(lp))
+        flat = log_ratio[completion_mask]
+        k3, far = flat.exp() - 1 - flat, (flat.abs() > math.log(2.0)).float()
+        for name, key, edges in (("_mm_prob", sampler[completion_mask].exp(), _DIAG_PROB), ("_mm_ent", ent[completion_mask], _DIAG_ENT)):
+            bucket = torch.bucketize(key, torch.tensor(edges, device=lp.device), right=True)
+            acc = diag.setdefault(name, torch.zeros(3, len(edges) + 1, device=lp.device))
+            for i, values in enumerate((torch.ones_like(k3), k3, far)):
+                acc[i].index_add_(0, bucket, values)
+        diag.setdefault("_seq", []).append(log_ratio.sum(1))
+
+
+def _diag_snapshot(model) -> list[tuple[str, torch.Tensor, torch.Tensor]]:
+    """(name, parameter, a copy of its weights) for every trained parameter, taken just before the optimizer step."""
+    return [(name, p, p.detach().clone()) for name, p in model.named_parameters() if p.requires_grad]
+
+
+def _diag_weights(snapshot, optimizer) -> dict:
+    """Per `_layer_group`, after the optimizer step: diag_update_ratio = ||new - old|| / ||old||, diag_unchanged =
+    share of weights the step left exactly unchanged, diag_bf16_lost = of the weights it changed, the share whose
+    bf16 rounding did not move (with fp32 master weights the bf16-autocast forward does not see that change yet),
+    and diag_opt_norm[<group>.<state key>] = the optimizer state's norm."""
+    sums: dict[str, torch.Tensor] = {}
+    opt: dict[str, torch.Tensor] = {}
+    with torch.no_grad():
+        for name, param, old in snapshot:
+            group = _layer_group(name)
+            new = param.detach()
+            delta = new.float() - old.float()
+            changed = delta != 0
+            lost = changed & (new.to(torch.bfloat16) == old.to(torch.bfloat16))
+            row = torch.stack([delta.square().sum(), old.float().square().sum(), delta.new_tensor(float(delta.numel())),
+                               (~changed).sum().float(), changed.sum().float(), lost.sum().float()])
+            sums[group] = sums[group] + row if group in sums else row
+            for key, value in optimizer.state.get(param, {}).items():
+                if torch.is_tensor(value) and value.numel() > 1:
+                    norm = value.float().square().sum()
+                    opt[f"{group}.{key}"] = opt[f"{group}.{key}"] + norm if f"{group}.{key}" in opt else norm
+    keys = list(sums)
+    table = torch.stack([sums[k] for k in keys]).tolist() if keys else []
+    out = {"diag_update_ratio": {}, "diag_unchanged": {}, "diag_bf16_lost": {}}
+    for key, (d2, w2, n, same, changed, lost) in zip(keys, table):
+        out["diag_update_ratio"][key] = math.sqrt(d2) / max(math.sqrt(w2), 1e-12)
+        out["diag_unchanged"][key] = same / max(n, 1.0)
+        out["diag_bf16_lost"][key] = lost / max(changed, 1.0)
+    if opt:
+        out["diag_opt_norm"] = dict(zip(opt, torch.stack(list(opt.values())).sqrt().tolist()))
+    return out
+
+
+def _diag_info(diag: dict) -> dict:
+    """train_log fields from `_diag_tokens_`'s sums and `_diag_weights`' fields (this rank's tokens)."""
+    out = {key: value for key, value in diag.items() if not key.startswith("_")}
+    if "_pos" in diag:
+        n, ent, lp, conf = diag["_pos"].tolist()
+        out["diag_pos"] = {"buckets": _diag_labels(_DIAG_POS), "tokens": n, "entropy": [e / max(c, 1) for e, c in zip(ent, n)],
+                           "logprob": [v / max(c, 1) for v, c in zip(lp, n)], "conf": [v / max(c, 1) for v, c in zip(conf, n)]}
+    for name, field, edges in (("_mm_prob", "diag_mm_by_prob", _DIAG_PROB), ("_mm_ent", "diag_mm_by_entropy", _DIAG_ENT)):
+        if name in diag:
+            n, k3, far = diag[name].tolist()
+            out[field] = {"buckets": _diag_labels(edges), "tokens": n, "k3": [v / max(c, 1) for v, c in zip(k3, n)],
+                          "far": [v / max(c, 1) for v, c in zip(far, n)]}
+    if diag.get("_seq"):
+        seq = torch.cat(diag["_seq"]).float()
+        q = torch.quantile(seq, torch.tensor([0.01, 0.1, 0.5, 0.9, 0.99], device=seq.device)).tolist()
+        out["diag_seq_logratio"] = {"q01": q[0], "q10": q[1], "q50": q[2], "q90": q[3], "q99": q[4], "max_abs": seq.abs().max().item()}
+    return out
+
+
 def _update(
     model,
     ref_model,
@@ -1361,6 +1464,7 @@ def _update(
     pg_skip: torch.Tensor | None = None,
     parts: dict | None = None,
     layer_norms: dict | None = None,
+    diag: dict | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
     """One optimizer step on this rank's rows; returns (loss, kl, entropy_sum, token_count) sums,
     with `sampler_lp` (the sampler's per-token log-probs, [rows, completion width]) the
@@ -1376,6 +1480,8 @@ def _update(
     policy-gradient term only.
 
     `parts` (time_update_parts) collects the update's part times (`_lap`) and its micro-batch counts.
+
+    `diag` (diag_every) collects this rank's token and weight diagnostics (`_diag_tokens_`, `_diag_weights`).
 
     `lm` (pretraining during RL) adds lm_coef * the windows' mean next-token cross-entropy, left out of the
     returned sums too; the mean is written to `lm.loss`.
@@ -1440,6 +1546,8 @@ def _update(
             repeated_advantages = repeated_advantages * (~pg_skip[rows, : width - prompt_width])[sel]
         if config.cov_clip_frac > 0 and policy_lp.numel() > 1:
             policy_lp = _cov_clip(policy_lp, repeated_advantages, config.cov_clip_frac)
+        if diag is not None:
+            _diag_tokens_(diag, token_lp, entropy, sel, None if sampler_lp is None else sampler_lp[rows, : width - prompt_width], completion_mask)
         if sampler_lp is not None:
             weights = _sampler_mismatch_(mismatch, token_lp.detach(), sampler_lp[rows, : width - prompt_width], completion_mask, config.tis_cap)
             if weights is not None:
@@ -1522,7 +1630,10 @@ def _update(
         layer_norms.update(_layer_grad_norms(model))
     grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), config.grad_clip) if config.grad_clip > 0 else None
     _lap(parts, "clip", device)
+    snapshot = _diag_snapshot(model) if diag is not None else None
     optimizer.step()
+    if snapshot is not None:
+        diag.update(_diag_weights(snapshot, optimizer))
     if plan is not None and replayed is not None:  # read once the step is queued, so the update runs without a sync
         replayed.nll = replay_nll.item()
     _lap(parts, "opt", device)
@@ -1595,6 +1706,7 @@ def grpo_step(
     lm: _LMBatch | None = None,
     encoded_ahead: tuple | None = None,
     layer_grads: bool = False,
+    diag: bool = False,
 ) -> dict:
     """One GRPO step on `puzzles` (this rank's shard of the global prompt batch). With `lm` the step also
     trains on those pretraining windows (`GRPOConfig.lm_rows`). With `replay` (self-imitation)
@@ -1631,6 +1743,15 @@ def grpo_step(
     all_rewards = rewards
     all_groups = all_rewards.reshape(len(puzzles), config.group_size)
     informative_groups = int((all_groups.std(dim=1, unbiased=False) > 0).sum().item())
+    diag_rows = None
+    if diag:  # over every sampled row (kept or not): lengths, truncation, zero-advantage groups by outcome
+        lengths = attention[:, prompt_width:].sum(1).float()
+        flat = all_groups.std(dim=1, unbiased=False) == 0
+        right = correct.reshape(len(puzzles), config.group_size)
+        diag_rows = {"diag_len_mean": lengths.mean().item(), "diag_len_p90": torch.quantile(lengths, 0.9).item(),
+                     "diag_len_max": lengths.max().item(), "diag_truncated": (lengths >= config.max_new_tokens).float().mean().item(),
+                     "diag_zero_all_right": int((flat & right.all(1)).sum().item()),
+                     "diag_zero_all_wrong": int((flat & ~right.any(1)).sum().item())}
     kept = select_groups(all_groups, config.prompts_per_step // dist.world_size)
     if kept.shape[0] < len(puzzles):
         rows = (kept.unsqueeze(1) * config.group_size + torch.arange(config.group_size, device=kept.device)).reshape(-1)
@@ -1659,9 +1780,10 @@ def grpo_step(
     pg_skip = answer_open_mask(tokenizer, generated, attention, prompt_width) if config.mask_answer_open else None
     _lap(parts, "answer_open", device)
     layer_norms = {} if layer_grads else None
+    diag_sums = {} if diag else None
     loss, kl, entropy_total, token_count, mismatch, grad_norm = _update(
         model, ref_model, generated, attention, advantages, prompt_width, prefix_len, config, optimizer, device, dist, allowed, sampler_lp,
-        replayed, lm, pg_skip, parts, layer_norms,
+        replayed, lm, pg_skip, parts, layer_norms, diag_sums,
     )
     for puzzle, tokens, kept_allowed, kept_suffix in solved_samples:  # after the update: a step never replays its own samples
         replay.add(puzzle, tokens, kept_allowed, kept_suffix)
@@ -1711,6 +1833,11 @@ def grpo_step(
         info["layer_grad_norm"] = dict(zip(layer_norms, torch.stack(list(layer_norms.values())).tolist()))
     if mismatch is not None:
         info.update(_mismatch_stats(mismatch, dist, config.tis_cap))
+    if diag:
+        info.update(diag_rows)
+        info.update(_diag_info(diag_sums))
+        if sampler_lp is not None:  # per kept row, the sampler's summed log-prob of its completion (samples.jsonl "logprob")
+            info["row_logprob"] = (sampler_lp * attention[:, prompt_width:].float()[:, : sampler_lp.shape[1]]).sum(1).tolist()
     if lm is not None:
         info["lm_loss"] = lm.loss
     if replay is not None:
@@ -2040,8 +2167,8 @@ def run(config: GRPOConfig, dist: Dist = SINGLE) -> dict:
         raise ValueError(f"pos_adv_scale must be >= 0, got {config.pos_adv_scale}")
     if config.tis_cap < 0:
         raise ValueError(f"tis_cap must be >= 0, got {config.tis_cap}")
-    if _wants_sampler_logprobs(config) and config.rollout_backend != "vllm":
-        raise ValueError("log_mismatch and tis_cap need rollout_backend='vllm' (the sampler's log-probs come from vLLM)")
+    if _wants_sampler_logprobs(config) and config.rollout_backend not in ("vllm", "native"):
+        raise ValueError("log_mismatch and tis_cap need rollout_backend='vllm' or 'native' (the sampler's log-probs come from it)")
     if config.overlong_coef and not 0 < config.overlong_buffer <= config.max_new_tokens:
         raise ValueError(f"overlong_coef needs 0 < overlong_buffer <= max_new_tokens, got {config.overlong_buffer}")
     if config.overlong_correct_only and not config.overlong_coef:
@@ -2213,7 +2340,8 @@ def run(config: GRPOConfig, dist: Dist = SINGLE) -> dict:
                 step_config = replace(step_config, entropy_coef=0.0)
             lm = None if lm_data is None else _lm_batch(lm_data, config, step, model.get_input_embeddings().num_embeddings, device)
             info = grpo_step(model, ref_model, tokenizer, dist.shard(puzzles), step_config, optimizer, device, caches, dist, replay, lm,
-                             encoded_ahead, *([True] if config.layer_grad_every and step % config.layer_grad_every == 0 else []))
+                             encoded_ahead, *([True] if config.layer_grad_every and step % config.layer_grad_every == 0 else []),
+                             **({"diag": True} if config.diag_every and step % config.diag_every == 0 else {}))
             last_entropy = info["entropy"]
             if config.entropy_coef > 0:
                 info["entropy_coef"] = step_config.entropy_coef
@@ -2231,14 +2359,14 @@ def run(config: GRPOConfig, dist: Dist = SINGLE) -> dict:
             if config.time_update_parts:  # the loop's own part times and the update's token count, for its MFU
                 info.update(loop_parts, t_part_step=step_elapsed, update_tokens=tokens)
             if config.sample_every and step % config.sample_every == 0 and dist.is_main:
-                rows = list(zip(info["completions"], info["rewards"], info["puzzles"]))
+                rows = list(zip(info["completions"], info["rewards"], info["puzzles"], info.get("row_logprob") or [None] * len(info["rewards"])))
                 if 0 < config.sample_limit < len(rows):
                     rows = [rows[i * len(rows) // config.sample_limit] for i in range(config.sample_limit)]
                 with (out_dir / "samples.jsonl").open("a", encoding="utf-8") as f:
-                    for text, r, puzzle in rows:
+                    for text, r, puzzle, logprob in rows:
                         f.write(json.dumps({"step": step, "numbers": list(puzzle.numbers), "target": puzzle.target,
-                                            "reward": r, "completion": text}) + "\n")
-            info = {key: value for key, value in info.items() if key not in {"completions", "rewards", "puzzles"}}
+                                            "reward": r, "completion": text, **({} if logprob is None else {"logprob": logprob})}) + "\n")
+            info = {key: value for key, value in info.items() if key not in {"completions", "rewards", "puzzles", "row_logprob"}}
             info.update({"step": step, "wall_s": elapsed, "train_s": elapsed - eval_s, "tokens/s": tokens / max(step_elapsed, 1e-9)})
             if scheduled:
                 info["lr"] = optimizer.param_groups[0]["lr"]

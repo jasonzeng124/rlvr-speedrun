@@ -256,9 +256,11 @@ class NativeRollout:
     @torch.no_grad()
     def generate(self, encoded: dict, n: int, temperature: float, max_tokens: int, pad_id: int, seed: int | None = None,
                  puzzles=None, think_budget: int = 0, return_logprobs: bool = False):
-        """Sample `n` completions per prompt row; returns (sequences, finished_at) like VLLMRollout.generate."""
-        if return_logprobs:
-            raise ValueError("rollout_backend='native' does not return sampler log-probs (log_mismatch / tis_cap need vLLM)")
+        """Sample `n` completions per prompt row; returns (sequences, finished_at) like VLLMRollout.generate, and with
+        `return_logprobs` also each sampled token's log-prob under the distribution it was drawn from (after the
+        answer constraint and the temperature), [rows, completion width] float32, 0 past each row's end."""
+        if return_logprobs and puzzles is not None and self.grammar_gpu:
+            raise ValueError("sampler log-probs (log_mismatch / tis_cap) are not available with grammar_gpu")
         if puzzles is not None and self.grammar is None:
             raise ValueError("puzzles need an engine built with constrain_answer=True")
         ids, mask = encoded["input_ids"], encoded["attention_mask"]
@@ -286,6 +288,7 @@ class NativeRollout:
         mask_cpu = 0.0
         allowed_log = [[] for _ in range(b)] if constraints is not None else None  # per row, per position (None = free)
         logits = self._prefill(ids, mask, n, rows)
+        step_lp: list[torch.Tensor] = []  # with return_logprobs, per step the [b] log-probs of the sampled tokens
         for s in range(max_tokens):
             if constraints is not None:
                 start = time.perf_counter()
@@ -301,8 +304,12 @@ class NativeRollout:
                 probs = torch.softmax(logits / temperature, dim=-1)
                 noise = torch.empty_like(probs).exponential_(generator=generator)
                 sampled = (probs / noise).argmax(-1)
+                if return_logprobs:
+                    step_lp.append(probs[:b].gather(1, sampled[:b, None]).squeeze(1).float().log())
             else:
                 sampled = logits.argmax(-1)
+                if return_logprobs:
+                    step_lp.append(torch.zeros(b, dtype=torch.float32, device=logits.device))
             chosen = sampled.tolist()
             still = []
             for r in active:
@@ -328,7 +335,12 @@ class NativeRollout:
         for r, o in enumerate(outputs):
             comp[r, : len(o)] = torch.tensor(o, dtype=torch.long)
         sequences = torch.cat([ids.repeat_interleave(n, dim=0), comp.to(ids.device)], dim=1)
-        return sequences, torch.tensor(lengths, dtype=torch.long, device=ids.device)
+        finished_at = torch.tensor(lengths, dtype=torch.long, device=ids.device)
+        if not return_logprobs:
+            return sequences, finished_at
+        lp = torch.stack(step_lp, 1).to(ids.device)  # [b, steps]; steps == max(lengths)
+        lp = torch.where(torch.arange(lp.shape[1], device=lp.device)[None, :] < finished_at[:, None], lp, torch.zeros_like(lp))
+        return sequences, finished_at, lp
 
     def _generate_gpu(self, ids, mask, n, temperature, max_tokens, pad_id, generator, own_generator, puzzles,
                       think_budget, rows):

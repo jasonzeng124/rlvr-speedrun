@@ -1873,3 +1873,19 @@ def test_run_writes_capped_samples_layer_norms_and_eval_answers(monkeypatch, tmp
     assert [row["step"] for row in answers] == [1, 2]
     assert set(answers[0]) == {"step", "puzzle", "completions", "rewards"}
     assert all("answers" not in json.loads(line) for line in (out / "eval_log.jsonl").read_text().splitlines())
+
+
+def test_diag_weights_counts_updates_that_bf16_rounding_hides():
+    model = torch.nn.Module()
+    model.small = torch.nn.Parameter(torch.ones(4))  # group "small": steps of 1e-5 are below bf16's resolution at 1.0
+    model.big = torch.nn.Parameter(torch.ones(4))
+    optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
+    model.small.grad = torch.tensor([1e-5, 1e-5, 0.0, 0.0])
+    model.big.grad = torch.full((4,), 0.25)
+    snapshot = grpo._diag_snapshot(model)
+    optimizer.step()
+    out = grpo._diag_weights(snapshot, optimizer)
+    assert out["diag_unchanged"] == {"small": 0.5, "big": 0.0}
+    assert out["diag_bf16_lost"] == {"small": 1.0, "big": 0.0}
+    assert out["diag_update_ratio"]["big"] == pytest.approx(0.25)
+    assert "diag_opt_norm" not in out  # plain SGD keeps no state
