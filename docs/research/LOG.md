@@ -13883,3 +13883,19 @@ All five are still pending; priority rose about 0.22k in the last hour (36,743 t
 ## 2026-12-04 10:53 deep dive: A 007 record seeds (quiet day)
 
 `docs/research/deepdives/2026-12-04_a007.md`. No instability in any of the 5 seeds. Keep-best mostly picks a noisy maximum (dev flat within about ±0.03 after step 300). Across seeds dev barely tracks test (r 0.23). Late train malformed rate (steps 368-467) correlates with test at r 0.79 and with dev at r 0.77, but n = 5, p about 0.12, and the effect comes from seeds 1 and 4. I re-checked the per-seed dev, test and late-malformed numbers and the three correlations from the files. Next: pool late malformed against score over all holder-recipe seeds (r154 adds 3) before acting on it.
+
+## 2026-12-04 13:43 INBOX 12-04 notes read; plan for dives and diagnostic runs
+
+New maintainer notes (0e41ffa..67c1a37): live dives on every training run, more dives allowed, dives on both tracks, re-measure the sampler/trainer mismatch, and untimed diagnostic runs that log everything.
+
+Started three Sonnet dives (quiet queue, nothing training): malformed rate as an early predictor across all screens, keep-best vs last checkpoint on test, and D 008 hidden causes. Each gets its own note and a short LOG entry after I check its numbers.
+
+Plan:
+1. Code (new options, off by default):
+   - `diag_every` logs per-layer update/weight ratios and the share of updates lost to bf16 rounding, optimizer state norms, entropy and log-prob by token position, length/truncation, zero-advantage groups split into all-right and all-wrong, and mismatch tails (by sampler probability, sequence-level log ratio).
+   - Native sampler log-probs, so track D can measure the mismatch too.
+2. Two untimed diagnostic runs in one queue on one H200 worker (6 GPUs total), with checkpoints on scratch:
+   - an A 007-style run with log_mismatch on;
+   - a D 008-style run with the same.
+3. If numerics look like an issue, an fp32 practice run.
+4. Live dives start when r154 s1 or r156 reach their first dev eval.
