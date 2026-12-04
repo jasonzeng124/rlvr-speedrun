@@ -13899,3 +13899,11 @@ Plan:
    - a D 008-style run with the same.
 3. If numerics look like an issue, an fp32 practice run.
 4. Live dives start when r154 s1 or r156 reach their first dev eval.
+
+## 2026-12-04 13:44 deep dive: D 008 record seeds
+
+`docs/research/deepdives/2026-12-04_d008.md`. No instability. The hidden cost is a nearly deterministic policy:
+- late entropy is 0.049-0.063, and the share of informative groups falls from about 0.92 to 0.35-0.40, so about 60 % of late rollouts give no gradient;
+- test pass@16 minus pass@1 is only 0.065.
+
+Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, test, late entropy, informative share and grad norm against the record files. Tests to queue: entropy_coef for D, a larger or harder batch, and lr decay.
