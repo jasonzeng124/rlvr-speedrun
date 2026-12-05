@@ -2,7 +2,9 @@
 
 (maintained by the research agent; see AGENT.md)
 
-Updated 2026-12-03 18:05 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+Updated 2026-12-05 11:22 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+
+**Now (12-05 late morning).** r154 is done (LOG 12-05 10:51): kept dev 0.457 / 0.462 / 0.430, mean 0.449 (+0.020 over A 007), no promotion. Its deep dive's final read: the 3-seed mean dev is flat from step 300 (0.444) to 500 (0.437), so the late clock buys nothing on average. r156 failed at start from my config error (native-only replay_keeps_* and grammar_fast_path on a vLLM config); r156b (128 prompts per step over the same budget, three seeds) and r157's a007_diag_b replace them, and new configs now get a backend check before queueing. Lead: A 007's test outputs truncate about 50 % of the time at the 1,024 cap, so r158 scores A 007's weights on the dev ladder under four samplers (T 1.0, T 1.0 with think budgets 960 and 768, T 0.5; rule in LOG 12-05). Queued, all pending on Priority: r156b x3, r157 diag (D 008 and A 007 style, untimed, log_mismatch), r158 evals, r155 (B200 timing). Six GPUs counted. Pool 78 %.
 
 **Now (12-03 evening).** r154 (A 007 plus the fast_nocap options, stopped by time at steps 521 and 531) seeds 0 and 2: kept dev 0.457 and 0.430, mean 0.443 against A 007's 0.429. No promotion (the 3-seed rule needs each seed >= 0.459); the speed options stay for track A. Seed 1 is pending. The deep dive (docs/research/deepdives/2026-12-03_r154.md) finds no instability; the steps past 400 gained nothing clear. r156 (the same config at 128 prompts per step, cosine read over 437 steps) is queued on three preemptable H200 workers (31527761-63). r155 (the B200 batch-size timing) is pending. GPUs 5 of 6, all pending. Pool 78 %. Deep dives (INBOX 12-03) and the analysis logging (layer grads, samples, eval answers) are on for new screens.
 
