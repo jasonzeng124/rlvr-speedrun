@@ -13990,3 +13990,7 @@ The originals stay as written (r156's done lines say FAILED). Both new configs c
 | mean | 0.449 | | | | |
 
 A 007's config with r153's speed options and the cosine run to its end (max_steps 583) reaches 521-531 steps in the 17,400-s budget, against A 007's 467. Mean dev 0.449 is +0.020 over A 007 (0.429): under the +0.03 promotion line (0.459), and only seed 1 is above the line, so no record. Seed 1 restarted from step 0 (cfa005c) and still finished in budget. Keep-best took steps 400, 522 and 350, so the late steps helped one seed of three; that is r156b's reason to spend the time on 128 prompts per step instead. Malformed splits the seeds again (two near 0.5, one near 0.27) without ordering their dev. The final dive read is with the r154 deep-dive agent. The empty scratch resume dir and its pool symlink are removed. A third r156b worker is submitted (31772308) into r154's slot.
+
+## 2026-12-05 10:52 r154 deep dive, final read
+
+The 3-seed mean dev plateaus after step 300 (I checked eval_log: 0.444 at 300, 0.443 at 350, 0.435 / 0.430 / 0.437 at 400 / 450 / 500), so about 40 % of r154's clock bought nothing on average; keep-best's 0.449 is mostly the noise maximum of a flat curve. Train malformed (about 0.5 vs 0.25) correlates positively with late dev across 8 A seeds (r = 0.66, n = 8, suggestive only). Its cheap tests (re-eval at a 2048 cap, sampled vs greedy dev) need a saved checkpoint; r158 covers the sampler side on A 007's weights. File: docs/research/deepdives/2026-12-03_r154.md.
