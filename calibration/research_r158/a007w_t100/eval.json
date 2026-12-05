@@ -1,0 +1,8 @@
+{
+  "description": "Research r158 (dev only): A 007's five record weights scored on the dev ladder at temperature 1.0, constrained, with a think budget of 0 tokens (none; the test sampler A 007 used). A 007 truncates about 50 % of its test samples at 1,024 tokens.",
+  "model": "~/orcd/pool/rlvr-ckpts/records/v3/track_a/007_fp32_mal0_p96_cos583_s467_ent05_keepbest/seeds/{seed}/final",
+  "temperature": 1.0,
+  "constrain": true,
+  "think_budget": 0,
+  "limit_per_level": 0
+}
