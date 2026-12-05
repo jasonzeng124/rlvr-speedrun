@@ -13968,3 +13968,14 @@ Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, 
 - r158 (dev only, `scripts/research/dev_ladder_eval.py` through `run_item.sh`'s eval.json path): A 007's five final weights at T 1.0 (the test sampler, as a dev baseline), T 1.0 with think budget 960, T 1.0 with 768, and T 0.5. 20 items in `queue/evals158.txt`, ordered by seed so each seed's four samplers can be compared.
 - Rule, written before it runs: a sampler is adopted for the next A record if its dev ladder score beats T 1.0 with no budget on at least 4 of 5 seeds and by at least +0.005 on the mean. If a think budget gains +0.03 or more on the mean, I'll re-score A 007 under it as a record-sampler change. That would go through QUESTIONS.md first, because a sampler-only record re-uses trained weights.
 - The worker (H200, RUNNER `run_item.sh`, QUEUE `evals158`) is submitted when r154 seed 1's worker exits, at about 10:05, so the count stays at 6 GPUs.
+
+## 2026-12-05 08:13 r156 failed at start (config error); r156b and r157 a007_diag_b replace it
+
+All three r156 workers stopped in 4 s on node4900: `ValueError: replay_keeps_allowed needs reuse_sampler_allowed`. My mistake: I applied the new-config speed list to a vLLM config, but grammar_fast_path and replay_keeps_* (like reuse_sampler_allowed, factored_grammar and grammar_gpu) need `rollout_backend='native'` with constrain_answer, and grpo.run rejects them otherwise. fast_plan_mask only changes how the update's mask tensors are built and is valid on either backend. r157's a007_diag had the same flags and would have failed the same way; d008_diag (native) is fine.
+
+| new dir | from | change |
+|---|---|---|
+| calibration/research_r156/a007_fast_p128_s437b | a007_fast_p128_s437 | replay_keeps_allowed, replay_keeps_prompt, grammar_fast_path removed |
+| calibration/research_r157/a007_diag_b | a007_diag | the same three removed |
+
+The originals stay as written (r156's done lines say FAILED). Both new configs construct a GRPOConfig and pass a backend check of the native-only flags; from now on I run that check on every new config before queueing it. queue/screens_a156.txt holds r156b seeds 0-2; the r157 queue line now names a007_diag_b. Workers: two for r156b and one for the r158 evals now (6-GPU cap), a third r156b worker when r154 seed 1 ends (~10:05).
