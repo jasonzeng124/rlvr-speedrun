@@ -13979,3 +13979,14 @@ All three r156 workers stopped in 4 s on node4900: `ValueError: replay_keeps_all
 | calibration/research_r157/a007_diag_b | a007_diag | the same three removed |
 
 The originals stay as written (r156's done lines say FAILED). Both new configs construct a GRPOConfig and pass a backend check of the native-only flags; from now on I run that check on every new config before queueing it. queue/screens_a156.txt holds r156b seeds 0-2; the r157 queue line now names a007_diag_b. Workers: two for r156b and one for the r158 evals now (6-GPU cap), a third r156b worker when r154 seed 1 ends (~10:05).
+
+## 2026-12-05 10:51 r154 done (3 seeds): mean dev 0.449, +0.020 over A 007, not a promotion
+
+| seed | final dev (kept) | kept step | steps run | wall s | final malformed |
+|---|---|---|---|---|---|
+| 0 | 0.457 | 400 | 521 | 17,682 | 0.525 |
+| 1 | 0.462 | 522 | 522 | 17,695 | 0.513 |
+| 2 | 0.430 | 350 | 531 | 17,669 | 0.267 |
+| mean | 0.449 | | | | |
+
+A 007's config with r153's speed options and the cosine run to its end (max_steps 583) reaches 521-531 steps in the 17,400-s budget, against A 007's 467. Mean dev 0.449 is +0.020 over A 007 (0.429): under the +0.03 promotion line (0.459), and only seed 1 is above the line, so no record. Seed 1 restarted from step 0 (cfa005c) and still finished in budget. Keep-best took steps 400, 522 and 350, so the late steps helped one seed of three; that is r156b's reason to spend the time on 128 prompts per step instead. Malformed splits the seeds again (two near 0.5, one near 0.27) without ordering their dev. The final dive read is with the r154 deep-dive agent. The empty scratch resume dir and its pool symlink are removed. A third r156b worker is submitted (31772308) into r154's slot.
