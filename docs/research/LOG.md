@@ -13955,3 +13955,9 @@ Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, 
   differences are new fields written with their off defaults).
 - **Still pending.** r156 seeds 0-2 and r157 wait on Resources or Priority. r155 (B200) waits on unavailable nodes. The live dive
   for seed 1 starts at its first dev eval (step 50) and continues `deepdives/2026-12-03_r154.md`.
+
+## 2026-12-05 06:53 EST: r154 seed 1 live dive, checks 1-2 (step ~188); test-sampler temperature is a lead
+
+- Seed 1 is stable through step 187: grad norm max 0.233, entropy 0.14, peak memory 123.7 GB. Dev pass rate at step 150 is 0.250 (malformed 0.700), against s0 0.237 and s2 0.233. Train malformed has held at about 0.54 since step 100, the same regime as s0, which never dropped below about 0.47. Notes are in `deepdives/2026-12-03_r154.md`.
+- The dive's point that dev malformed is above train malformed is checked: the in-loop dev eval is greedy and unconstrained, with the same 1024-token cap, while the test ladder samples 16 times at the record's sampler. A 007 and D 008 both confirmed at T 1.0, constrained. The T 0.5 gain (+0.0085 on A 001, line ~146) was measured before the fp32 low-entropy policies and has not been re-measured on them.
+- Next, when a GPU frees: score A 007's five final weights (pool `records/.../track_a/007_*/seeds/*/final`) on the **dev** ladder, 16 samples each, constrained, at T 0.5, 0.7 and 1.0. `ladder_confirm` reads only the test path, so this needs a new dev-ladder option, off by default. If a lower T is reliably better on dev, the next A record uses it.
