@@ -13946,3 +13946,12 @@ Dev still rises by about 0.04 per doubling of time. I checked the per-seed dev, 
 - **Not a score screen.** A has grad_checkpoint on as in A 007 (memory for the weight copy); D has update_capture and
   update_host_index off (the mismatch and diagnostic paths were tested without them). Each run gets a live deep dive from its
   first dev eval. If the mismatch tails look like a numerics problem, the next step is an fp32 sampler+trainer practice run.
+
+## 2026-12-05 05:17 EST: r154 seed 1 restarted from step 0 on node4601
+
+- **What.** After about 39 h pending, worker 31328890 started r154 seed 1 at 05:15 on node4601 (H200). The resume directory the
+  pool symlink points to on scratch is empty, so the seed began again from step 0, not step 215. The 215-step partial run stays
+  in `seeds/1.interrupted.1796465700` and is not used. The new run is a full 583-step seed with the same config (the only config
+  differences are new fields written with their off defaults).
+- **Still pending.** r156 seeds 0-2 and r157 wait on Resources or Priority. r155 (B200) waits on unavailable nodes. The live dive
+  for seed 1 starts at its first dev eval (step 50) and continues `deepdives/2026-12-03_r154.md`.
