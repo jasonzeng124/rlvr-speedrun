@@ -14026,3 +14026,14 @@ r159 tests it from the same start (D 008 seed 0's pretrained model, seed 0), 15,
 
 If nospeed3 tracks D 008 seed 0 (train reward ~0.60 at 14,000-15,000) and nodiag tracks r157, the speed options cost learning and come out of new D configs.
 Until r159 reads, no new D config adds those four options. Queued configs are unchanged.
+
+## 2026-12-06 06:3x r157 d008_diag done: dev 0.272 at 42,000 steps (D 008 seed 0 0.293 at the same step)
+
+| step 42,000 dev | all | L1 | L2 | L3 | L4 | L5 | L6 |
+|---|---|---|---|---|---|---|---|
+| r157 d008_diag s0 | 0.272 | 0.87 | 0.13 | 0.16 | 0.09 | 0.04 | 0.34 |
+| D 008 s0 | 0.293 | 0.86 | 0.22 | 0.16 | 0.10 | 0.08 | 0.34 |
+
+(I checked the per-level numbers in both eval_logs.) No instability. The off-policy numerics cost nothing measurable: k1 fell from 2.8e-4 to 1.6e-4, and only 2 tokens in 42,000 steps exceeded a 2.0 max mismatch.
+r157 stays 0.02-0.03 below D 008 seed 0 on dev and ~0.02 on train reward from step ~2,000 to the end. The dive (final read in deepdives/2026-12-06_r157_d008_diag.md) puts most of the gap in L2 and L5: they were equal to about step 10,000, then D 008 kept gaining on them and r157 did not.
+Dead groups (all right or all wrong) are 68 % at the end. Truncation and malformed are 0. r159 (running) tests the cause; judge it on L2 and L5 dev at steps 10,000-15,000.
