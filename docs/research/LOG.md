@@ -14002,3 +14002,27 @@ grpo.py now always logs (no option, nothing in training changes): per step in tr
 ## 2026-12-06 02:25 r157 d008_diag started; live dive opened
 
 r157's D 008-style diagnostic run (seed 0, untimed, log_mismatch) started at 02:03 on node4801 (H200). At steps 500/1000/1500 its dev is 0.095/0.125/0.147, against D 008's 0.103/0.133/0.140, so it is within CI. Mismatch k1 and k3 are about 3e-4 and mismatch_far is 0. Live dive: docs/research/deepdives/2026-12-06_r157_d008_diag.md. On the dive's reading of diag_bf16_lost (0.97 or more on every layer), I checked grpo.py `_diag_weights`: it is the share of changed weights whose bf16 rounding did not move in that step. With master_fp32 the change accumulates in the fp32 master, so it is a lag in what the bf16 forward sees, not a lost update.
+
+## 2026-12-06 04:2x r157 trails D 008 on track D; r159 ablation queued
+
+The live dive (deepdives/2026-12-06_r157_d008_diag.md, 04:1x check) finds r157 d008_diag below D 008 at the same steps:
+
+| steps | metric | r157 | r150 ctl s3 | D 008 s0 / s1 / s2 / s3 / s4 |
+|---|---|---|---|---|
+| 2,000-5,000 | train reward | 0.524 | 0.538 | 0.536 / 0.533 / 0.528 / 0.533 / 0.544 |
+| 14,000-18,600 | train reward | 0.588 | 0.609 | 0.608 / 0.606 / 0.602 / 0.612 / 0.621 |
+| 14,000-18,500 | dev (mean of evals) | 0.230 | 0.257 | 0.262 / 0.261 / 0.246 / 0.255 / 0.288 |
+
+r157 has the lowest train reward of the 7 runs in all 17 windows of 1,000 steps (mean z -2.8). The gap opens at steps 1,000-2,000 and stays ~0.02 below the others' mean.
+I checked that r157 starts from D 008 seed 0's own pretrained model with seed 0, on an H200 as D 008 was, so the start is the same as D 008 seed 0.
+log_mismatch only gathers log-probs after sampling (fast_rollout.py), and the puzzle draw and prefetches were tested to give the same puzzles.
+r150 ctl seed 3, which has compile_update, grammar_fast_path, fast_puzzle_draw and the prefetches, sits inside D 008's spread.
+That leaves fast_reward, fast_plan_mask, replay_keeps_allowed/prompt, the diagnostic logging paths, or seed noise in one run. The dive is ~90 % sure the gap is real and ~40 % sure the speed options cause it.
+
+These options are in the standing speed rule for new configs, so this matters for every later D run and record.
+r159 tests it from the same start (D 008 seed 0's pretrained model, seed 0), 15,000 steps each (~2 h), on the r157 worker ahead of a007_diag_b:
+- d008_nospeed3: r157's config with fast_reward, fast_plan_mask and replay_keeps_* off, same logging.
+- d008_nodiag: r157's config with the speed options on and the diagnostic logging off (log_mismatch, diag, layer grads, samples, eval_answers), as D 008.
+
+If nospeed3 tracks D 008 seed 0 (train reward ~0.60 at 14,000-15,000) and nodiag tracks r157, the speed options cost learning and come out of new D configs.
+Until r159 reads, no new D config adds those four options. Queued configs are unchanged.
