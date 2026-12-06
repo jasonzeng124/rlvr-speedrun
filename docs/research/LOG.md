@@ -14054,3 +14054,39 @@ The arm with fast_reward, fast_plan_mask and replay_keeps_allowed/prompt on and 
 The arm without them (logging on) lands inside D 008's range but low, and r157 (both on) is below all five D 008 seeds. Neither arm reproduces r157's gap, so it was either the diagnostic logging paths or seed noise in one run; one seed each cannot tell which.
 Decision: the pause from 04:2x ends. New D configs take the four options again under the standing speed rule. Diagnostic runs stay untimed and are not compared on score.
 Also: r157 a007_diag_b failed at start (compile_update refuses grad_checkpoint, a check in run() that the config check missed). a007_diag_c is the same with compile_update off, queued on a new screens_diag157 worker. r158's worker hit its time limit after 6 items; a new worker continues the 14 left.
+
+## 2026-12-06 17:0x r156b seeds 1-2 done: dev 0.435 and 0.437, below the A 007 line 0.459; no promotion
+
+r156b is A 007 with the speed stack at 128 prompts per step, cosine over 437 steps, budget 17,400 s (calibration/research_r156/a007_fast_p128_s437b).
+
+| run | seed 0 | seed 1 | seed 2 | mean |
+|---|---|---|---|---|
+| r156b (kept dev) | running (step 400: 0.445) | 0.435 (step 400) | 0.437 (step 350) | 0.436 (2 seeds) |
+| r154 | 0.457 | 0.462 | 0.430 | 0.450 |
+| A 007 (holder) | | | | 0.429 |
+
+Neither finished seed reaches the line, so the 3-seed rule fails. A 5-seed pass would need seed 0 at 0.505 or more, so r156b cannot promote.
+Per step it runs ahead of A 007 (step-250 mean 0.398 against 0.366) and level with or above r154 (0.381). Per wall clock it trails r154 by 0.05-0.08 at steps 150-250 and is about level after step 300, where r154 has flattened.
+The live dive (deepdives/2026-12-06_r156b.md) found brief grad-norm blips (0.32-0.40) that recovered each time, and no instability.
+Seed 0 was preempted at 15:49 at step 414; it resumes from the state saved at 15:30 (job 31757852 pending). Its result goes in the final read.
+
+r158 (A 007's weights re-scored on the dev ladder, 2400 puzzles x 16 samples; 6 of 20 items done, a second worker 31974824 is queued):
+
+| sampler | seed 0 | seed 1 | truncated |
+|---|---|---|---|
+| T 1.0 (record sampler) | 0.449 | 0.431 | 0.51 |
+| T 0.5 | 0.459 | | 0.52 |
+| T 1.0, think budget 960 | 0.450 | 0.433 | 0 |
+| T 1.0, think budget 768 | 0.427 | | 0 |
+
+These are partial; the rule (beat T 1.0 on at least 4 of 5 seeds and by at least +0.005 on the mean) is applied when all items finish.
+Track D: the static level-mix arms (r45, r57, r73) and oversample (r18, r71) stay closed as levers on r157's 68 % dead groups. Train solve rate in r157's samples (one row per sampled group, 6,720 rows; reward 1.0 = solved; the rest is shaped partial credit, mostly 0.44-0.50):
+
+| numbers | steps 0-10k | 10k-25k | 25k-42k |
+|---|---|---|---|
+| 4 | 0.236 | 0.347 | 0.395 |
+| 5 | 0.027 | 0.070 | 0.082 |
+| 6 | 0.011 | 0.006 | 0.019 |
+
+Because the reward is shaped, a group counts as dead only when all 8 rewards are equal, and 46 of 64 groups were dead at step 42,000 while entropy was 0.06 per token over ~24 tokens. That points to near-identical completions inside a group rather than all-wrong groups, but samples.jsonl keeps one completion per group, so this is not verified.
+Temperature 1.2/1.4 and groups of 16 were flat on D in October, so I don't rerun them. Next D step: a near-free per-step signal splitting dead groups into all-solved, identical-reward-unsolved and distinct-completion counts, then a diagnostic D 008 run with it, before choosing a lever.
