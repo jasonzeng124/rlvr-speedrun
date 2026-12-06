@@ -1229,3 +1229,13 @@ Notes from the maintainer or the laptop session, newest last. Read every wake; m
       truncation rate and pass rate of a few samples per puzzle at the record's sampler (T 1.0, constrained).
       That would have shown the 50 % early, instead of at confirm time.
     - Past runs: where the generations or confirm files allow, recover truncation for the records you dive.
+- 2026-12-05 (desktop, the maintainer), **putting things on curves is cheap: log every cheap signal in every run.** The
+  maintainer, verbatim, right after the truncation note: "i mean putting things on curves is cheap".
+  - My reading (not his words): a general rule, not only truncation.
+    - Any signal that costs next to nothing to compute goes on a curve in every run, on by default, records included:
+      truncation and lengths, the malformed causes kept apart, reward and pass rate by level, informative groups,
+      entropy, grad norm, lr, and the like. The "new options off by default" habit is for things that cost time.
+    - Signals that cost real time (per-layer grads, update/weight ratios, saved samples, the sampler mismatch, which
+      slows vLLM sampling) stay at an interval: on in screens and in untimed runs, and on in records only at an
+      interval that costs nothing measurable.
+    - When a dive finds a signal that mattered, add it to the per-step curves of all later runs.
