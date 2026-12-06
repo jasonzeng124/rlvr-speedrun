@@ -1214,3 +1214,18 @@ Notes from the maintainer or the laptop session, newest last. Read every wake; m
     lengths and truncation, the malformed rate, and many saved generations with their rewards and log-probs. Save
     a few checkpoints along the way too, so a dive can go back to them. Slower is fine. Disk: use scratch, not the
     pool, which is at 78 % against your 80 % rule.
+- 2026-12-05 (desktop, the maintainer), **put truncation on a curve.** The maintainer, verbatim, on the 12-05 finding
+  that 48-50 % of A 007's test samples hit the 1,024-token cap: "surely just put truncation on a curve if you're so
+  concerned about this".
+  - Context (mine): train_log.jsonl has malformed_rate, but no truncation rate and no lengths, and eval_log.jsonl
+    has neither. So truncated and unparseable are lumped together, and the in-loop dev eval (greedy, unconstrained)
+    never shows what the test sampler hits. r157's diag_every adds lengths and truncation, but only in that run.
+  - My reading (not his words):
+    - In every run from now on, log per step the share of rollouts that hit max_new_tokens, apart from the other
+      malformed causes, and the mean and p90 completion length. Log the same at each in-loop dev eval. These are
+      counts the code already has, so they cost nothing: on by default, records included, if that fits the
+      rules; else on in every new config.
+    - The dev eval should also show what the test sampler would do: e.g. at some evals (or at the end), the
+      truncation rate and pass rate of a few samples per puzzle at the record's sampler (T 1.0, constrained).
+      That would have shown the 50 % early, instead of at confirm time.
+    - Past runs: where the generations or confirm files allow, recover truncation for the records you dive.
