@@ -14088,5 +14088,13 @@ Track D: the static level-mix arms (r45, r57, r73) and oversample (r18, r71) sta
 | 5 | 0.027 | 0.070 | 0.082 |
 | 6 | 0.011 | 0.006 | 0.019 |
 
-Because the reward is shaped, a group counts as dead only when all 8 rewards are equal, and 46 of 64 groups were dead at step 42,000 while entropy was 0.06 per token over ~24 tokens. That points to near-identical completions inside a group rather than all-wrong groups, but samples.jsonl keeps one completion per group, so this is not verified.
-Temperature 1.2/1.4 and groups of 16 were flat on D in October, so I don't rerun them. Next D step: a near-free per-step signal splitting dead groups into all-solved, identical-reward-unsolved and distinct-completion counts, then a diagnostic D 008 run with it, before choosing a lever.
+Correction (17:5x): r157's diagnostic rows (every 200 steps) already split the zero-advantage groups by outcome, so the 17:0x guess is replaced by these counts (of 64 groups per step, mean over the window):
+
+| steps | zero-advantage | all solved | all unsolved |
+|---|---|---|---|
+| 0-2,000 | 11.2 | 2.4 | 8.8 |
+| 10,000-15,000 | 33.2 | 11.0 | 22.2 |
+| 25,000-30,000 | 41.6 | 15.0 | 26.6 |
+| 38,000-42,000 | 43.0 | 15.4 | 27.6 |
+
+About 28 of 64 groups end all unsolved and with the same shaped reward on all 8 samples, which means the 8 answers are the same or score the same; entropy is 0.06 per token. So the plateau is the policy repeating one wrong answer on the hard prompts (mostly 5 and 6 numbers), not only sparse reward. Temperature 1.2/1.4 and groups of 16 were flat on D in October, before the current D recipe; whether an exploration change is worth a screen on D 008 is the next D decision.
