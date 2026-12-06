@@ -2,7 +2,9 @@
 
 (maintained by the research agent; see AGENT.md)
 
-Updated 2026-12-05 23:36 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+Updated 2026-12-06 05:13 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+
+**Now (12-06 early morning).** r157 d008_diag started at 02:03 on node4801 (H200) and is at step ~29,000 of 42,000; it ends about 07:00. Its live Sonnet dive (deepdives/2026-12-06_r157_d008_diag.md) finds no sampler/trainer mismatch (k1/k3 about 3e-4), but r157 learns more slowly than D 008 from the same pretrained model and seed: train reward 0.588 vs 0.602-0.621 and dev 0.230 vs 0.246-0.288 at steps 14,000-18,600, lowest of 7 runs in every 1,000-step window (LOG 12-06 04:2x). The suspects are the newer speed options (fast_reward, fast_plan_mask, replay_keeps_*), the diagnostic logging, or one seed's noise. r159 (two 15,000-step arms from the same start, one per suspect) runs on the r157 worker next, before a007_diag_b. Until it reads, new D configs leave those four options off. r156b x3, r158 evals and r155 are still pending (priority about 36.5k-37.5k). Six GPUs counted. Pool 79 % (804 GB, flat since 02:24).
 
 **Now (12-05 late evening).** No job has started since the late-morning update: r156b x3, r157 diag, r158 evals and r155 are still pending (reason now Resources, priority about 34.7k-41.0k). Six GPUs counted. Pool 78 %. Following the INBOX notes of 12-05 (923aaa0, 54d1963), every run now logs per step the truncation rate apart from the other malformed causes, plus mean and p90 completion length, and each in-loop dev eval logs its truncation rate and lengths (commit a5979ae, LOG 12-05 22:4x); the pending jobs pick this up. Still to do: a dev eval at the record's sampler at the end of new runs, and past records' truncation recovered in their dives. Live Sonnet dives start at each run's first dev eval.
 
