@@ -878,6 +878,7 @@ def test_sampled_ladder_eval_scores_every_sample_and_weighs_levels_equally():
     assert result["n"] == 6 and result["pass_rate"] == 0.5
     assert result["pass_by_level"] == {"L1": 0.5, "L2": 0.5}
     assert result["ladder_score"] == 0.5
+    assert (result["truncated_rate"], result["len_mean"], result["len_p90"]) == (0.0, 2.0, 2.0)  # 2 of max_new_tokens 4
     greedy = grpo._evaluate(_tiny_model(), TinyTokenizer(), puzzles, GRPOConfig(model="tiny", eval_batch_size=8), torch.device("cpu"), engine)
     assert engine.calls[-1] == (1, 0.0)
     assert greedy["pass_by_level"] == {"L1": 0.5, "L2": 1.0} and greedy["ladder_score"] == 0.75
@@ -1869,6 +1870,11 @@ def test_run_writes_capped_samples_layer_norms_and_eval_answers(monkeypatch, tmp
     assert [row["step"] for row in samples] == [1, 1, 1, 2, 2, 2]
     train = [json.loads(line) for line in (out / "train_log.jsonl").read_text().splitlines()]
     assert ["layer_grad_norm" in row for row in train] == [False, True]
+    for row in train:  # always-on curves (INBOX 12-05): truncation apart from the other malformed causes, lengths
+        assert 0.0 <= row["truncated_rate"] <= 1.0 and 0.0 <= row["malformed_other_rate"] <= row["malformed_rate"] + 1e-9
+        assert 1.0 <= row["len_mean"] <= row["len_p90"] + 1e-9 <= 4.0 + 1e-9
+    evals = [json.loads(line) for line in (out / "eval_log.jsonl").read_text().splitlines()]
+    assert all(0.0 <= row["truncated_rate"] <= 1.0 and 0 < row["len_mean"] <= 4 for row in evals)
     answers = [json.loads(line) for line in (out / "eval_answers.jsonl").read_text().splitlines()]
     assert [row["step"] for row in answers] == [1, 2]
     assert set(answers[0]) == {"step", "puzzle", "completions", "rewards"}

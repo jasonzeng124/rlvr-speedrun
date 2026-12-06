@@ -1743,6 +1743,10 @@ def grpo_step(
     all_rewards = rewards
     all_groups = all_rewards.reshape(len(puzzles), config.group_size)
     informative_groups = int((all_groups.std(dim=1, unbiased=False) > 0).sum().item())
+    # always logged (INBOX 12-05: cheap signals go on curves): over every sampled row, kept or not, the completion length
+    # (valid tokens, the EOS included) and truncation (length at max_new_tokens), kept apart from the other malformed causes
+    row_lengths = attention[:, prompt_width:].sum(1).float()
+    row_truncated = row_lengths >= config.max_new_tokens
     diag_rows = None
     if diag:  # over every sampled row (kept or not): lengths, truncation, zero-advantage groups by outcome
         lengths = attention[:, prompt_width:].sum(1).float()
@@ -1802,14 +1806,23 @@ def grpo_step(
                 entropy_total,
                 kl.detach(),
                 loss.detach(),
+                row_truncated.float().sum(),
+                (malformed & ~row_truncated).float().sum(),
+                row_lengths.sum(),
+                torch.quantile(row_lengths, 0.9),
             ]
         )
     ).tolist()
-    reward_sum, solved, malformed, n_samples, informative_sum, kept_sum, entropy_sum, kl_sum, loss_sum = stats
+    (reward_sum, solved, malformed, n_samples, informative_sum, kept_sum, entropy_sum, kl_sum, loss_sum,
+     truncated_sum, malformed_other_sum, length_sum, length_p90_sum) = stats
     info = {
         "mean_reward": reward_sum / n_samples,
         "solve_rate_in_batch": solved / n_samples,
         "malformed_rate": malformed / n_samples,
+        "truncated_rate": truncated_sum / n_samples,  # rows at max_new_tokens (most are also malformed)
+        "malformed_other_rate": malformed_other_sum / n_samples,  # malformed but not truncated
+        "len_mean": length_sum / n_samples,
+        "len_p90": length_p90_sum / dist.world_size,  # the mean over ranks of each rank's p90
         "informative_groups": int(informative_sum),
         "kept_groups": int(kept_sum),
         "entropy": entropy_sum / token_count.item(),
@@ -1849,6 +1862,14 @@ def grpo_step(
     return info
 
 
+def _completion_lengths(completion_ids: torch.Tensor, tokenizer) -> list[int]:
+    """Tokens per completion row, pads dropped (when the pad is the EOS, the EOS is not counted, so a row counts as
+    truncated at the limit only if it never stopped)."""
+    if tokenizer.pad_token_id is None:
+        return [completion_ids.shape[1]] * completion_ids.shape[0]
+    return completion_ids.ne(tokenizer.pad_token_id).sum(1).tolist()
+
+
 def _evaluate(
     model,
     tokenizer,
@@ -1863,6 +1884,7 @@ def _evaluate(
     With `answers` the result also has "answers": per puzzle its dict, completions and rewards."""
     local = dist.shard(puzzles)
     local_completions = []
+    local_lengths = []  # completion tokens per decoded row (pads dropped), for the always-on truncation and length stats
     limit = config.eval_max_new_tokens or config.max_new_tokens
     with torch.no_grad():
         for start in range(0, len(local), config.eval_batch_size):
@@ -1877,6 +1899,7 @@ def _evaluate(
                                                puzzles=batch if config.constrain_answer else None, think_budget=config.think_budget)
                 texts = tokenizer.batch_decode(generated[: n_real * k, encoded["input_ids"].shape[1] :], skip_special_tokens=True)
                 local_completions.extend(texts[i * k : (i + 1) * k] if config.eval_samples else texts[i] for i in range(n_real))
+                local_lengths.extend(_completion_lengths(generated[: n_real * k, encoded["input_ids"].shape[1] :], tokenizer))
                 continue
             assert not config.eval_samples, "eval_samples needs rollout_backend='vllm' or 'native'"
             assert not config.constrain_answer, "constrain_answer needs rollout_backend='vllm' or 'native'"
@@ -1889,11 +1912,17 @@ def _evaluate(
                 **_cache_kwargs(caches, encoded["input_ids"].shape[0], encoded["input_ids"].shape[1], config),
             )
             local_completions.extend(tokenizer.batch_decode(generated[:n_real, encoded["input_ids"].shape[1] :], skip_special_tokens=True))
+            local_lengths.extend(_completion_lengths(generated[:n_real, encoded["input_ids"].shape[1] :], tokenizer))
     gathered = [item for part in dist.all_gather_object(local_completions) for item in part]
+    lengths = [n for part in dist.all_gather_object(local_lengths) for n in part]
     samples = gathered if config.eval_samples else [[text] for text in gathered]  # k completions per puzzle
     result = aggregate_results([t for texts in samples for t in texts], [p for p, texts in zip(puzzles, samples) for _ in texts])
     if config.eval_samples:
         result["samples_per_puzzle"] = config.eval_samples
+    if lengths:  # always logged (INBOX 12-05): truncation at this eval's token limit and completion lengths
+        ordered = sorted(lengths)
+        result.update({"truncated_rate": sum(n >= limit for n in lengths) / len(lengths), "len_mean": sum(lengths) / len(lengths),
+                       "len_p90": float(ordered[min(len(ordered) - 1, int(0.9 * len(ordered)))])})
     all_completions = [texts[0] for texts in samples]
     by_level: dict[str, list[float]] = {}
     for puzzle, texts in zip(puzzles, samples):
