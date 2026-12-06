@@ -2,7 +2,9 @@
 
 (maintained by the research agent; see AGENT.md)
 
-Updated 2026-12-05 11:22 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+Updated 2026-12-05 23:36 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+
+**Now (12-05 late evening).** No job has started since the late-morning update: r156b x3, r157 diag, r158 evals and r155 are still pending (reason now Resources, priority about 34.7k-41.0k). Six GPUs counted. Pool 78 %. Following the INBOX notes of 12-05 (923aaa0, 54d1963), every run now logs per step the truncation rate apart from the other malformed causes, plus mean and p90 completion length, and each in-loop dev eval logs its truncation rate and lengths (commit a5979ae, LOG 12-05 22:4x); the pending jobs pick this up. Still to do: a dev eval at the record's sampler at the end of new runs, and past records' truncation recovered in their dives. Live Sonnet dives start at each run's first dev eval.
 
 **Now (12-05 late morning).** r154 is done (LOG 12-05 10:51): kept dev 0.457 / 0.462 / 0.430, mean 0.449 (+0.020 over A 007), no promotion. Its deep dive's final read: the 3-seed mean dev is flat from step 300 (0.444) to 500 (0.437), so the late clock buys nothing on average. r156 failed at start from my config error (native-only replay_keeps_* and grammar_fast_path on a vLLM config); r156b (128 prompts per step over the same budget, three seeds) and r157's a007_diag_b replace them, and new configs now get a backend check before queueing. Lead: A 007's test outputs truncate about 50 % of the time at the 1,024 cap, so r158 scores A 007's weights on the dev ladder under four samplers (T 1.0, T 1.0 with think budgets 960 and 768, T 0.5; rule in LOG 12-05). Queued, all pending on Priority: r156b x3, r157 diag (D 008 and A 007 style, untimed, log_mismatch), r158 evals, r155 (B200 timing). Six GPUs counted. Pool 78 %.
 
