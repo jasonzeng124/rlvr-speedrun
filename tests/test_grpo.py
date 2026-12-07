@@ -791,6 +791,24 @@ def test_skipping_zero_advantage_rows_gives_the_same_gradient(extra):
             assert torch.allclose(a, b, atol=1e-6)
 
 
+def test_flat_wrong_advantages_set_only_flat_unsolved_groups():
+    groups = torch.tensor([[0.4, 0.4, 0.4], [1.0, 1.0, 1.0], [1.0, 0.4, 0.4], [0.0, 0.0, 0.0]])
+    plain = grpo.group_advantages(groups, "none")
+    assert torch.equal(grpo.flat_wrong_advantages(groups, plain, 0.0), plain)
+    out = grpo.flat_wrong_advantages(groups, plain, -0.1)
+    assert torch.allclose(out[0], torch.full((3,), -0.1)) and torch.allclose(out[3], torch.full((3,), -0.1))
+    assert torch.equal(out[1], plain[1]) and torch.equal(out[2], plain[2])
+
+
+def test_flat_wrong_adv_trains_and_refuses_a_positive_value(monkeypatch, tmp_path):
+    _patch_tiny_training(monkeypatch, tmp_path)
+    common = dict(model="tiny", group_size=2, prompts_per_step=1, max_new_tokens=4, max_steps=2, eval_every=10,
+                  eval_limit=1, kl_coef=0.0, no_save=True, skip_zero_advantage=True)
+    run(GRPOConfig(**common, flat_wrong_adv=-0.1, out_dir=str(tmp_path / "on")))
+    with pytest.raises(ValueError, match="flat_wrong_adv"):
+        run(GRPOConfig(**common, flat_wrong_adv=0.1, out_dir=str(tmp_path / "bad")))
+
+
 def test_skip_zero_advantage_refuses_a_kl_term(monkeypatch, tmp_path):
     _patch_tiny_training(monkeypatch, tmp_path)
     config = GRPOConfig(model="tiny", kl_coef=0.02, skip_zero_advantage=True, out_dir=str(tmp_path / "run"))

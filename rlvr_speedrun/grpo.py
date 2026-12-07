@@ -130,6 +130,10 @@ class GRPOConfig:
     # multiplies the positive advantages (W-REINFORCE, Zhu et al. 2025): below 1 damps the push toward sampled
     # solutions, which narrows the policy, and keeps the push away from failures; 1 = unchanged
     pos_adv_scale: float = 1.0
+    # the advantage given to every row of a group whose rewards are all equal and none solved (the policy repeats one
+    # wrong answer; r157 had ~28 of 64 such groups late, LOG 2026-12-06 17:0x). Such groups otherwise carry no gradient;
+    # a value below 0 pushes the repeated answer down. 0 = unchanged; values above 0 are refused
+    flat_wrong_adv: float = 0.0
     lr: float = 1e-6
     # learning rate over training time (wall clock minus evals): a linear warmup over lr_warmup_s, then
     # "constant", or a "cosine" / "linear" decay to lr * lr_final_frac at time_budget_s
@@ -590,6 +594,15 @@ def group_advantages(groups: torch.Tensor, adv_norm: str, pos_scale: float = 1.0
     else:
         raise ValueError(f"unknown adv_norm {adv_norm!r} (expected 'std' or 'none')")
     return adv if pos_scale == 1.0 else torch.where(adv > 0, pos_scale * adv, adv)
+
+
+def flat_wrong_advantages(groups: torch.Tensor, advantages: torch.Tensor, value: float) -> torch.Tensor:
+    """Set every row of a zero-variance, unsolved group (all rewards equal and below 1.0) to `value`
+    (`GRPOConfig.flat_wrong_adv`); `advantages` has the shape of `groups`. Other rows are unchanged."""
+    if value == 0.0:
+        return advantages
+    flat = (groups.std(dim=1, unbiased=False) == 0) & (groups.max(dim=1).values < 1.0)
+    return torch.where(flat.unsqueeze(1), torch.full_like(advantages, value), advantages)
 
 
 _SPLIT_IS_EXACT: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -1768,7 +1781,7 @@ def grpo_step(
             sampler_allowed = [sampler_allowed[r] for r in row_list]
         expanded = [expanded[r] for r in row_list]
     groups = rewards.reshape(kept.shape[0], config.group_size)
-    advantages = group_advantages(groups, config.adv_norm, config.pos_adv_scale).reshape(-1)
+    advantages = flat_wrong_advantages(groups, group_advantages(groups, config.adv_norm, config.pos_adv_scale), config.flat_wrong_adv).reshape(-1)
 
     _lap(parts, "select", device)  # sampling's end to here: stored samples, group selection, advantages
     allowed = (_allowed_tokens(tokenizer, generated, attention, prompt_width, expanded, config.think_budget, sampler_allowed)
@@ -2194,6 +2207,8 @@ def run(config: GRPOConfig, dist: Dist = SINGLE) -> dict:
         raise ValueError("skip_zero_advantage needs kl_coef == 0, cov_clip_frac == 0 and one process (only then do the skipped rows carry no gradient)")
     if config.pos_adv_scale < 0:
         raise ValueError(f"pos_adv_scale must be >= 0, got {config.pos_adv_scale}")
+    if config.flat_wrong_adv > 0:
+        raise ValueError(f"flat_wrong_adv must be <= 0 (it pushes repeated wrong answers down), got {config.flat_wrong_adv}")
     if config.tis_cap < 0:
         raise ValueError(f"tis_cap must be >= 0, got {config.tis_cap}")
     if _wants_sampler_logprobs(config) and config.rollout_backend not in ("vllm", "native"):
