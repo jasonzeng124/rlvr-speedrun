@@ -208,6 +208,8 @@ def test_grpo_step_with_oversample_keeps_prompts_per_step_groups():
     result = grpo_step(model, None, tokenizer, puzzles, config, optimizer, torch.device("cpu"))
     assert result["kept_groups"] == 2
     assert 0 <= result["informative_groups"] <= 6
+    # every sampled group is informative, all solved with equal rewards or none solved with equal rewards
+    assert result["informative_groups"] + result["zero_all_right"] + result["zero_all_wrong"] <= 6
     assert len(result["rewards"]) == 4
     assert torch.isfinite(torch.tensor(result["loss"]))
 

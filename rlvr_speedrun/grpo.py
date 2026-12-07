@@ -1760,6 +1760,10 @@ def grpo_step(
     # (valid tokens, the EOS included) and truncation (length at max_new_tokens), kept apart from the other malformed causes
     row_lengths = attention[:, prompt_width:].sum(1).float()
     row_truncated = row_lengths >= config.max_new_tokens
+    # also always logged (r157's diag rows showed it mattered, LOG 2026-12-06 17:0x): zero-advantage groups by outcome,
+    # all rows solved vs none solved, over every sampled group (kept or not) and before flat_wrong_adv
+    flat_groups = all_groups.std(dim=1, unbiased=False) == 0
+    right_groups = correct.reshape(len(puzzles), config.group_size)
     diag_rows = None
     if diag:  # over every sampled row (kept or not): lengths, truncation, zero-advantage groups by outcome
         lengths = attention[:, prompt_width:].sum(1).float()
@@ -1823,11 +1827,13 @@ def grpo_step(
                 (malformed & ~row_truncated).float().sum(),
                 row_lengths.sum(),
                 torch.quantile(row_lengths, 0.9),
+                (flat_groups & right_groups.all(1)).float().sum(),
+                (flat_groups & ~right_groups.any(1)).float().sum(),
             ]
         )
     ).tolist()
     (reward_sum, solved, malformed, n_samples, informative_sum, kept_sum, entropy_sum, kl_sum, loss_sum,
-     truncated_sum, malformed_other_sum, length_sum, length_p90_sum) = stats
+     truncated_sum, malformed_other_sum, length_sum, length_p90_sum, zero_right_sum, zero_wrong_sum) = stats
     info = {
         "mean_reward": reward_sum / n_samples,
         "solve_rate_in_batch": solved / n_samples,
@@ -1838,6 +1844,8 @@ def grpo_step(
         "len_p90": length_p90_sum / dist.world_size,  # the mean over ranks of each rank's p90
         "informative_groups": int(informative_sum),
         "kept_groups": int(kept_sum),
+        "zero_all_right": int(zero_right_sum),  # groups with equal rewards, every row solved
+        "zero_all_wrong": int(zero_wrong_sum),  # groups with equal rewards, no row solved (flat_wrong_adv's groups)
         "entropy": entropy_sum / token_count.item(),
         "kl": kl_sum,
         "loss": loss_sum,
