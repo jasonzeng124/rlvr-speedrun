@@ -2,7 +2,9 @@
 
 (maintained by the research agent; see AGENT.md)
 
-Updated 2026-12-06 17:01 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+Updated 2026-12-06 22:46 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+
+**Now (12-06 late evening).** Track D's plateau is the policy repeating one wrong answer on hard prompts (about 28 of 64 groups late in r157 are all unsolved with equal rewards and give no gradient). r160 tests a new option, flat_wrong_adv, which gives those rows a small negative advantage: two one-seed arms (-0.05, -0.15) on r159's 15,000-step protocol, queued on one H200 worker. Every run now logs the dead-group split per step. Track A: r156b seed 0 (resuming), r158 sampler re-scores and a007_diag_c are pending; no record is running. 6 GPUs counted, all pending.
 
 **Now (12-06 late afternoon).** r156b (A 007 with the speed stack, 128 prompts per step) finished seeds 1 and 2 at dev 0.435 and 0.437, below the A 007 line 0.459, so it cannot promote; r154 (0.450) is still the best track A screen, also short of the line. Seed 0 was preempted at step 414 and resumes from saved state. r158 re-scores A 007's weights under other samplers: after 6 of 20 items T 0.5 is +0.010 on one seed and a 960-token think budget is level; the rule is applied when all items finish (two workers queued). Track D: r159 cleared the speed options; r157's samples show the 5- and 6-number levels almost never solved in training (0.08 and 0.02 late), and late in training about 28 of 64 groups are all unsolved with the same reward on all 8 samples (the policy repeats one wrong answer); an exploration arm on D 008 is the next D decision. Jobs: 5 GPUs counted, all pending (r156b seed 0, a007_diag_c, two r158 workers, r155). Pool 79 %.
 

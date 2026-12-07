@@ -14098,3 +14098,16 @@ Correction (17:5x): r157's diagnostic rows (every 200 steps) already split the z
 | 38,000-42,000 | 43.0 | 15.4 | 27.6 |
 
 About 28 of 64 groups end all unsolved and with the same shaped reward on all 8 samples, which means the 8 answers are the same or score the same; entropy is 0.06 per token. So the plateau is the policy repeating one wrong answer on the hard prompts (mostly 5 and 6 numbers), not only sparse reward. Temperature 1.2/1.4 and groups of 16 were flat on D in October, before the current D recipe; whether an exploration change is worth a screen on D 008 is the next D decision.
+
+## 2026-12-06 22:4x r160 queued: flat_wrong_adv, a negative advantage for D's flat unsolved groups (two arms, one seed each)
+
+D's dead groups (above) get no gradient at all: with adv_norm "none" and equal rewards every row's advantage is 0, and skip_zero_advantage drops them. New option `flat_wrong_adv` (off by default, 287a366): every row of a group whose rewards are all equal and below 1.0 gets this advantage instead (values above 0 are refused), so the repeated wrong answer is pushed down and the sampler has to try something else. Solved flat groups are unchanged. This changes what the update learns from, not an RL knob value, so it fits INBOX 10-31.
+
+Every run now also logs `zero_all_right` and `zero_all_wrong` per step (f02db99), the outcome split that r157 only had every 200 steps.
+
+| arm | flat_wrong_adv | everything else |
+|---|---|---|
+| r160 d008_flatwrong_m05 | -0.05 | r159 d008_nodiag (D 008 seed-0 pretrained, seed 0, speed on, diag off, 15,000 steps) |
+| r160 d008_flatwrong_m15 | -0.15 | same |
+
+The shaped partial credit puts a wrong group's rewards near 0.44-0.50, and a solved row's advantage in a mixed group is about +0.5, so -0.05 is a light push and -0.15 a firm one. Judged against d008_nodiag (dev mean at 10-15k 0.252, L2 0.180, L5 0.024, train reward 0.614): dev at 10-15k, L4/L5, train solve rate on 5- and 6-number puzzles, and zero_all_wrong. One seed cannot see +0.02 inside D 008's seed spread (0.234-0.276 at 10-15k), so this is a screen: an arm at or above 0.27 with more 5/6-number solves gets more seeds before any record. Both run on one H200 worker (queue/screens_r160.txt, about 1.5 h each); with it 6 GPUs are counted.
