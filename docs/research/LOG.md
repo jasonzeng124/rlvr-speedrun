@@ -14115,3 +14115,25 @@ The shaped partial credit puts a wrong group's rewards near 0.44-0.50, and a sol
 ## 2026-12-07 10:0x r157 a007_diag_c started; one r158 eval item requeued after preemption
 
 Nothing ran from 21:35 on 12-06 to 09:40 on 12-07 (all six slots pending on priority). a007_diag_c (r157's untimed track A diagnostic run) started at 09:40 on node4601; its first dev eval at step 50 is 0.043 (malformed 0.52, truncated 0.52), in line with A 007 seed 0 (0.030) and r156b seed 1 (0.040) at step 50. Its live Sonnet dive writes docs/research/deepdives/2026-12-07_r157_a007_diag_c.md. Worker 31922630 (evals158) popped a007w_t050 seed 1 at 09:44 on node4900 and was preempted 9 s later; the item was not put back by the worker, so I put it back at the head of queue/evals158.txt (once, host reason). The job requeued itself.
+
+## 2026-12-07 11:0x r155 read: the B200 step grows 1.64x from 64 to 128 prompts, so a bigger batch is not free
+
+r155 (31230154) finally ran on node5701-c1 (B200) from 10:14 to 10:29 today. Timing only, on r152's setup (r147's
+profile on D 007's weights, every new-config speed option on, seed 0, frozen code in ~/speed155). Medians over steps
+100-299 from each arm's train_log (step = difference of wall_s):
+
+| arm | prompts/step | micro_batch_tokens | step s | generate s | update s | step per prompt vs p64 | peak GB |
+|---|---|---|---|---|---|---|---|
+| p64 | 64 | 65536 | 0.269 | 0.148 | 0.113 | 1.00 | 51.6 |
+| p128 | 128 | 65536 | 0.440 | 0.252 | 0.185 | 0.82 | 67.1 |
+| p256 | 256 | 65536 | 0.809 | 0.468 | 0.335 | 0.75 | 95.0 |
+| p256_mbt4x | 256 | 262144 | 0.777 (steps 100-182) | 0.468 | 0.301 | 0.72 | OOM at step 183 (178 GB) |
+
+The rule set on 12-01 (LOG 15:18) was: if the 128-prompt step is under 1.5x the 64-prompt step, the step is mostly
+overhead and a 128-prompt screen at matched wall time becomes the next candidate; if it grows close to 2x, the speed work
+goes to the decode and update kernels. It is 1.64x: in between, closer to the second case. Doubling the batch saves 18 %
+per prompt and quadrupling saves 25 %, both in generation and in the update, so the step is not mostly fixed overhead
+at 64 prompts and the batch alone is not the ~5x that INBOX acbc84b asks for. Bigger micro-batches (mbt4x) cut the
+update only 10 % and run out of memory, so they are dropped. I am not queueing the 128-prompt matched-wall D screen on
+this result alone: at matched wall it gets 61 % of the steps, and r117's +0.029 was at matched steps. The next speed
+step is a per-kernel look at generation, which is over half the step at every batch size.
