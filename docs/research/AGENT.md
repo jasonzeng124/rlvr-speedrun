@@ -41,6 +41,10 @@ Read `docs/research/LOG.md` for what has been tried. Records are the measure of 
 - **Deletions:** only remove files you created, by exact path, after looking at them. Keep the
   pool (`~/orcd/pool`, 1 TB) under 80 % (`df -h ~/orcd/pool`). RL screens set `"no_save": true`
   unless their weights are needed.
+- **Bounded storage** (Jason 12-07, INBOX: "id rather you have O(1) (or maybe O(log t)) storage rather than O(t)"):
+  when a run ends, drop its resume state and other weights within 7 days (keep a final only for a record, a
+  promotion candidate or a planned run's start); records live in the pool, never only on scratch; scratch is
+  working data only; logs stay, packed monthly into `~/orcd/pool/archive/rlvr/*.tar.zst` after 30 days.
 - **Test ladder** (`data/ladder_v3_test.jsonl`): only record runs touch it, through
   `scripts/run_seed_v3.sh`. Screens, tuning and sampler choices use the dev ladder only.
   - Each record's N is fixed in advance (5), and every seed counts.

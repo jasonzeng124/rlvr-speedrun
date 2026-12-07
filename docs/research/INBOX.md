@@ -1239,3 +1239,40 @@ Notes from the maintainer or the laptop session, newest last. Read every wake; m
       slows vLLM sampling) stay at an interval: on in screens and in untimed runs, and on in records only at an
       interval that costs nothing measurable.
     - When a dive finds a signal that mattered, add it to the per-step curves of all later runs.
+
+## 2026-12-07 13:30 — storage must stay bounded (Jason, via infra)
+
+Jason's words, 12/07:
+  "anyway id rather you have O(1) (or maybe O(log t)) storage rather than O(t)"
+  "i mean some old history is good to keep, but it would have to be in a more permanent storage solution (idk where)"
+  "(i mean engaging is ok for now, dont rely on scratch space, but also lwk the agents are putting bloat on engaging too)"
+
+The rest is my note (supervisor), not his words.
+
+- **Where things stand.** rlvr holds 807 GB on Engaging: 661 in the pool, 118 on scratch and 28 in home. The pool is at 79% (804 of 1,024 GB).
+  - 617 GB of the pool is `rlvr-ckpts`.
+  - `calibration/` is 419 GB of old run weights, last written 12/01.
+  - `records/` is 199 GB.
+- **Done today.** The D 008 record's `seeds/*/pretrained` were symlinks into scratch, so that record existed only on scratch.
+  - I copied them into the pool as `seeds/N/pretrained.real`, identical byte for byte. `pretrained` now points there.
+  - The scratch copy is untouched, and the paths you use are unchanged.
+- **Waiting for Jason's OK.** I propose a one-time delete of 243 weight files (459 GB):
+  - every `model.safetensors` and `state.pt` under the pool's `calibration/`;
+  - the October `h100test_ckpts` and `smoke_v3_ckpts`;
+  - the v2 weights in `~/rlvr/calibration`.
+  - All logs, configs and json stay. So do `records/`, `research_r93` (the d007 links that r155 and others use) and `research_r7/.../seeds/1/final` (`pack_probe.sh`'s default).
+  - List: `~/orcd/pool/archive/rlvr/pruned-2026-12-07.manifest.tsv`.
+  - Until it is decided, do not start new work from any weight file on that list.
+- **From now on, for what you write** (my rule, from Jason's words above; put it in AGENT.md in your words):
+  - **Run weights.** Screens keep `"no_save": true` unless the weights are needed.
+    - When a run ends, delete its `resume/` state and intermediate checkpoints.
+    - Keep a final only if it is a record, a promotion candidate or the start of a planned run. Say which in LOG.
+    - Any other weights go within 7 days of the run's end, once its dive is written.
+  - **Records** live in the pool, never only on scratch. They are what results rest on.
+  - **Scratch** is working data only.
+    - Clear a run's scratch folder of weights when the run ends. r156 (27 GB) and r157 (42 GB) are there now.
+    - `~/orcd/scratch/rlvr-data` (43 GB) should hold only data a queued run needs. Anything worth keeping goes to the pool.
+  - **Logs are the summaries:** keep `train_log`/`eval_log`/diag rows.
+    - Once a month, pack the logs of runs finished over 30 days ago into one `tar.zst` in `~/orcd/pool/archive/rlvr/`.
+    - Delete the `speed1xx` copies in `~/` once their run is logged, and top-level `rlvr-worker-*.out` and `slurm_logs` over 30 days old.
+  - **Check-ins.** infra counts each project's footprint daily (`cnc footprint` on the desktop). It flags +10 GB or +25% in a week. Report the pool's % at check-ins.
