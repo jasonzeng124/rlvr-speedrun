@@ -2,7 +2,9 @@
 
 (maintained by the research agent; see AGENT.md)
 
-Updated 2026-12-06 22:46 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+Updated 2026-12-07 10:05 EST. The run has no end date (maintainer, INBOX 2026-11-30). The agent runs on Opus 5.5.
+
+**Now (12-07 morning).** The GPUs sat idle on priority from 21:35 on 12-06 until 09:40, when r157's track A diagnostic run (a007_diag_c, untimed, everything logged) started on an H200; its first dev eval (step 50, 0.043) matches A 007 at the same step, and its live deep dive has started. An r158 eval worker started at 09:44 and was preempted 9 s later; its item (a007w_t050 seed 1) went back to the front of queue/evals158.txt and the job requeued itself. Still pending: r156b seed 0 (resumes from step 414), a second r158 eval worker, r160 (flat_wrong_adv on D) and r155 (B200 timing). 6 GPUs counted.
 
 **Now (12-06 late evening).** Track D's plateau is the policy repeating one wrong answer on hard prompts (about 28 of 64 groups late in r157 are all unsolved with equal rewards and give no gradient). r160 tests a new option, flat_wrong_adv, which gives those rows a small negative advantage: two one-seed arms (-0.05, -0.15) on r159's 15,000-step protocol, queued on one H200 worker. Every run now logs the dead-group split per step. Track A: r156b seed 0 (resuming), r158 sampler re-scores and a007_diag_c are pending; no record is running. 6 GPUs counted, all pending.
 

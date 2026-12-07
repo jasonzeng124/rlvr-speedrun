@@ -14111,3 +14111,7 @@ Every run now also logs `zero_all_right` and `zero_all_wrong` per step (f02db99)
 | r160 d008_flatwrong_m15 | -0.15 | same |
 
 The shaped partial credit puts a wrong group's rewards near 0.44-0.50, and a solved row's advantage in a mixed group is about +0.5, so -0.05 is a light push and -0.15 a firm one. Judged against d008_nodiag (dev mean at 10-15k 0.252, L2 0.180, L5 0.024, train reward 0.614): dev at 10-15k, L4/L5, train solve rate on 5- and 6-number puzzles, and zero_all_wrong. One seed cannot see +0.02 inside D 008's seed spread (0.234-0.276 at 10-15k), so this is a screen: an arm at or above 0.27 with more 5/6-number solves gets more seeds before any record. Both run on one H200 worker (queue/screens_r160.txt, about 1.5 h each); with it 6 GPUs are counted.
+
+## 2026-12-07 10:0x r157 a007_diag_c started; one r158 eval item requeued after preemption
+
+Nothing ran from 21:35 on 12-06 to 09:40 on 12-07 (all six slots pending on priority). a007_diag_c (r157's untimed track A diagnostic run) started at 09:40 on node4601; its first dev eval at step 50 is 0.043 (malformed 0.52, truncated 0.52), in line with A 007 seed 0 (0.030) and r156b seed 1 (0.040) at step 50. Its live Sonnet dive writes docs/research/deepdives/2026-12-07_r157_a007_diag_c.md. Worker 31922630 (evals158) popped a007w_t050 seed 1 at 09:44 on node4900 and was preempted 9 s later; the item was not put back by the worker, so I put it back at the head of queue/evals158.txt (once, host reason). The job requeued itself.
