@@ -1,0 +1,12 @@
+2026-11-02T07:04:21Z worker 27530015: warm start: 11 s on node4300 before records/v3/track_a/002_fp32_skip_cosine 0
+2026-11-03T10:54:37Z worker 27530015: warm start: 28 s on node4500 before records/v3/track_a/002_fp32_skip_cosine 0
+2026-11-06T01:20:55Z worker 27814763: warm start: 11 s on node4400 before records/v3/track_a/002_fp32_skip_cosine 1
+2026-11-06T12:24:22Z worker 27487788: warm start: 11 s on node4301 before records/v3/track_a/002_fp32_skip_cosine 2
+2026-11-06T15:25:22Z worker 27530015: warm start: 41 s on node4301 before records/v3/track_a/002_fp32_skip_cosine 3
+2026-11-06T23:02:40Z worker 27814763: warm start: 23 s on node4801 before records/v3/track_a/002_fp32_skip_cosine 1
+2026-11-07T00:31:19Z worker 28117249: warm start: 64 s on node4800 before records/v3/track_a/002_fp32_skip_cosine 4
+2026-11-07T04:55:27Z worker 27814763: warm start: 52 s on node4802 before records/v3/track_a/002_fp32_skip_cosine 1
+2026-11-07T15:28:01Z worker 28117249: warm start: 46 s on node4803 before records/v3/track_a/002_fp32_skip_cosine 4
+2026-11-08T00:43:14Z worker 28117249: warm start: 9 s on node4301 before records/v3/track_a/002_fp32_skip_cosine 4
+2026-11-08T05:28:24Z worker 28117249: warm start: 14 s on node4602 before records/v3/track_a/002_fp32_skip_cosine 4
+2026-11-08T06:58:27Z worker 28117249: warm start: 77 s on node4301 before records/v3/track_a/002_fp32_skip_cosine 4

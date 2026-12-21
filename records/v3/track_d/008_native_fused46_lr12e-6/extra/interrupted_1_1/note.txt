@@ -1,0 +1,5 @@
+Seed 1, attempt 1: started 2026-11-22T23:21:14Z on node4802 (worker 30099012, mit_preemptable, NVIDIA H200; the start
+time and node are stdout.log's first line). Preempted by Slurm after its 46 min of pretraining, at RL step 41,768 with 17,912 s of its 18,000-s RL budget used (99.5 %),
+before the final eval and the test ladder. An infrastructure interruption (preemption), so seed 1 is rerun
+from scratch under the same seed (RULES_v3, "Seeds and statistics"), and this attempt doesn't count. The next
+attempt started 2026-11-23T09:33:59Z on node4602 (interrupted_1_2).

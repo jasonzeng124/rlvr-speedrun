@@ -1,0 +1,14 @@
+2026-11-22T21:38:28Z worker 30099011-1: warm start: 7 s on node4803 before records/v3/track_d/008_native_fused46_lr12e-6 0
+2026-11-22T23:21:12Z worker 30099012-1: warm start: 40 s on node4802 before records/v3/track_d/008_native_fused46_lr12e-6 1
+2026-11-23T02:52:57Z worker 30132623-1: warm start: 27 s on node4602 before records/v3/track_d/008_native_fused46_lr12e-6 2
+2026-11-23T02:58:06Z worker 30132625-1: warm start: 9 s on node4602 before records/v3/track_d/008_native_fused46_lr12e-6 3
+2026-11-23T03:28:55Z worker 30099011-1: warm start: 7 s on node4803 before records/v3/track_d/008_native_fused46_lr12e-6 4
+2026-11-23T07:07:28Z worker 30132623-1: warm start: 7 s on node4602 before records/v3/track_d/008_native_fused46_lr12e-6 2
+2026-11-23T09:12:28Z worker 30132625-1: warm start: 27 s on node4802 before records/v3/track_d/008_native_fused46_lr12e-6 3
+2026-11-23T09:33:56Z worker 30099012-1: warm start: 7 s on node4602 before records/v3/track_d/008_native_fused46_lr12e-6 1
+2026-11-23T14:12:28Z worker 30132625-1: warm start: 34 s on node4601 before records/v3/track_d/008_native_fused46_lr12e-6 3
+2026-11-23T14:12:28Z worker 30099012-1: warm start: 34 s on node4601 before records/v3/track_d/008_native_fused46_lr12e-6 1
+2026-11-24T10:35:21Z worker 30099012-1: warm start: 42 s on node4802 before records/v3/track_d/008_native_fused46_lr12e-6 1
+2026-11-24T10:52:52Z worker 30132625-1: warm start: 12 s on node4800 before records/v3/track_d/008_native_fused46_lr12e-6 3
+2026-11-25T19:08:45Z worker 30099012-1: warm start: 46 s on node4803 before records/v3/track_d/008_native_fused46_lr12e-6 1
+2026-11-26T01:00:43Z worker 30132625-1: warm start: 14 s on node4803 before records/v3/track_d/008_native_fused46_lr12e-6 3

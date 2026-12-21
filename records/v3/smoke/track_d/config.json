@@ -1,0 +1,48 @@
+{
+  "model": "(pretrained by run_seed_v3.sh)",
+  "few_shot": 0,
+  "eval_limit": 60,
+  "curriculum_steps": 0,
+  "group_size": 8,
+  "prompts_per_step": 64,
+  "temperature": 1.0,
+  "lr": 3e-05,
+  "kl_coef": 0.0,
+  "eval_batch_size": 2000,
+  "max_new_tokens": 256,
+  "micro_batch_size": 8,
+  "compile": false,
+  "pad_to_multiple": 64,
+  "max_steps": 1000000,
+  "eval_start_step": 20,
+  "eval_every": 20,
+  "cache_len": 0,
+  "rollout_backend": "vllm",
+  "vllm_gpu_memory": 0.35,
+  "time_budget_s": 240,
+  "sample_every": 0,
+  "oversample": 1,
+  "prompt_style": "r1",
+  "shaping": 0.0,
+  "eval_set": "data/ladder_v3_dev.jsonl",
+  "micro_batch_tokens": 8192,
+  "constrain_answer": true,
+  "train_mix": "ladder",
+  "adv_norm": "none",
+  "description": "Smoke test of the track D pipeline (unranked, not a record): the baseline recipe with 3 min of pretraining and 4 min of RL on any GPU. Run it with STAGE=train so it stops before the test ladder.",
+  "v3": {
+    "track": "D",
+    "pretrain": {
+      "minutes": 3,
+      "tokens": "data/track_d/fineweb-edu-tinyllama.bin",
+      "tokenizer": "data/track_d/tokenizer",
+      "args": "--micro-batch 4 --max-tokens 20000000000"
+    },
+    "sampler": {
+      "temperature": 1.0,
+      "constrain": true,
+      "think_budget": 0
+    },
+    "data_prep": "python scripts/prepare_track_d_data.py"
+  }
+}

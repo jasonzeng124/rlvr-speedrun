@@ -1,0 +1,9 @@
+{
+ "gpu": "NVIDIA H200",
+ "pretrain_s": 2775.2393655776978,
+ "grpo_wall_s": 18048.157905578613,
+ "grpo_eval_s": 28.803085898136487,
+ "total_s": 20794.594185258175,
+ "budget_s": 21600,
+ "within_budget": true
+}

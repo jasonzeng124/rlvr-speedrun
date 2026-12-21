@@ -1,0 +1,9 @@
+=== v3 track D seed 1 on node4601 NVIDIA H200 2026-11-23T14:12:31Z
+=== copy /home/zjason/orcd/pool/data/dm_math/mix_0.2.bin to /tmp (untimed)
+=== pretrain (timed)
+params 109.5M
+{'step': 1, 'tokens': 524288, 'minutes': 0.34986509879430133, 'train_loss': 10.524131774902344, 'lr': 2e-05, 'tok_per_s': 24975.654875636414}
+{'step': 50, 'tokens': 26214400, 'minutes': 1.247506460454315, 'train_loss': 5.944009304046631, 'lr': 0.001, 'tok_per_s': 350211.7644294388}
+{'step': 100, 'tokens': 52428800, 'minutes': 2.1686638474464415, 'train_loss': 4.354117393493652, 'lr': 0.002, 'tok_per_s': 402919.95638683066}
+{'step': 150, 'tokens': 78643200, 'minutes': 3.091138935741037, 'train_loss': 3.8282575607299805, 'lr': 0.003, 'tok_per_s': 424017.5766144003}
+{'step': 200, 'tokens': 104857600, 'minutes': 4.0153044453511635, 'train_loss': 3.5004160404205322, 'lr': 0.004, 'tok_per_s': 435236.5576573817}
