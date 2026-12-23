@@ -37,9 +37,15 @@ hardware"). The first H200 records are reruns of the H100 holders' configs; they
 
 | # | record | test ladder score (mean ± sd) | N | sampler | clock (measured) | author |
 |---|---|---:|--:|---|---|---|
-| 007 | **[007_fp32_mal0_p96_cos583_s467_ent05_keepbest](records/v3/track_a/007_fp32_mal0_p96_cos583_s467_ent05_keepbest)** (holder) | **0.4527 ± 0.0113** | 5 | constrained | 247-264 min GRPO | Claude / @jasonzeng124 |
+| 008 | **[008_advnone_fastnocap_s583](records/v3/track_a/008_advnone_fastnocap_s583)** (holder) | **0.4648 ± 0.0058** | 5 | constrained | 284-292 min GRPO | Claude / @jasonzeng124 |
+| 007 | [007_fp32_mal0_p96_cos583_s467_ent05_keepbest](records/v3/track_a/007_fp32_mal0_p96_cos583_s467_ent05_keepbest) | 0.4527 ± 0.0113 | 5 | constrained | 247-264 min GRPO | Claude / @jasonzeng124 |
 | 006 | [006_fp32_mal0_cos500_s400_ent05_keepbest](records/v3/track_a/006_fp32_mal0_cos500_s400_ent05_keepbest) | 0.4123 ± 0.0127 | 5 | constrained | 139-160 min GRPO | Claude / @jasonzeng124 |
 | 004 | [004_ladder_constrained_h200](records/v3/track_a/004_ladder_constrained_h200) | 0.2671 ± 0.0565 | 5 | constrained | 291-292 min GRPO | Claude / @jasonzeng124 |
+
+008 is 007's recipe with mean-centred group advantages (no division by the group's standard
+deviation), training allowed to the end of the 583-step cosine (the 17,400-s time stop ends three
+seeds at steps 536-556), and speed options that keep the same maths. It beats 007 by +0.012
+(one-sided Welch p = 0.038).
 
 007 is 006's recipe with 96 prompts per step instead of 64, the cosine counted over 583 steps
 and training stopped at step 467, so it uses about 250 of its 300 minutes. It beats 006 by +0.040

@@ -1,0 +1,25 @@
+{
+ "benchmark_version": 3,
+ "model": "/home/zjason/orcd/pool/rlvr-ckpts/records/v3/track_a/008_advnone_fastnocap_s583/seeds/2/final",
+ "test_set": "data/ladder_v3_test.jsonl",
+ "n_puzzles": 2400,
+ "samples_per_puzzle": 16,
+ "sampler": {
+  "temperature": 1.0,
+  "constrain": true,
+  "think_budget": 0,
+  "max_new_tokens": 1024
+ },
+ "ladder_score": 0.4613020833333334,
+ "pass@1_by_level": {
+  "L1": 0.985625,
+  "L2": 0.54890625,
+  "L3": 0.2990625,
+  "L4": 0.27140625,
+  "L5": 0.07875,
+  "L6": 0.5840625
+ },
+ "pass@16": 0.7320833333333333,
+ "truncated": 0.4816666666666667,
+ "mean_tokens": 695.7540625
+}
